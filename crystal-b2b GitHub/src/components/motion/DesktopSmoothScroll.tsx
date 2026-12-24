@@ -4,7 +4,16 @@ import { useEffect } from "react";
 
 const DESKTOP_MEDIA = "(min-width: 961px)";
 const REDUCED_MOTION_MEDIA = "(prefers-reduced-motion: reduce)";
+/** Доля оставшегося пути за один кадр при 60 кадрах в секунду. */
 const EASING = 0.12;
+const FRAME_MS = 1000 / 60;
+/** Ближе этого расстояния встаём ровно на цель. */
+const SNAP_PX = 0.5;
+/** Больше шести кадров (0,1 с) за один шаг не навёрстываем: был бы рывок к цели. */
+const MAX_FRAMES_PER_STEP = 6;
+/** Чужой сдвиг больше этого - переход или полоса прокрутки, меньше - поправка
+ *  браузера на изменившуюся высоту блоков выше экрана. */
+const EXTERNAL_JUMP_PX = 60;
 
 function normaliseWheelDelta(event: WheelEvent) {
   if (event.deltaMode === 1) return event.deltaY * 16;
@@ -40,6 +49,13 @@ export function DesktopSmoothScroll() {
     const reducedMotionQuery = window.matchMedia(REDUCED_MOTION_MEDIA);
     let animationFrame: number | null = null;
     let targetScroll = window.scrollY;
+    // Точное положение ведём сами. Браузер округляет прокрутку до пикселя, и
+    // шаги меньше половины пикселя терялись: страница вставала в 4-8 px от
+    // цели, а цикл крутился дальше и тянул её обратно, если взяться за полосу
+    // прокрутки.
+    let position = targetScroll;
+    let appliedScroll = targetScroll;
+    let lastFrameTime = 0;
     let enabled = false;
 
     const cancelAnimation = () => {
@@ -52,17 +68,35 @@ export function DesktopSmoothScroll() {
 
     const maxScroll = () => Math.max(document.documentElement.scrollHeight - window.innerHeight, 0);
 
-    const render = () => {
-      const currentScroll = window.scrollY;
-      const distance = targetScroll - currentScroll;
+    const applyScroll = (top: number) => {
+      window.scrollTo({ top, behavior: "instant" });
+      appliedScroll = window.scrollY;
+    };
 
-      if (Math.abs(distance) < 0.5) {
-        window.scrollTo({ top: targetScroll, behavior: "instant" });
+    const render = (time: number) => {
+      const externalShift = window.scrollY - appliedScroll;
+      // Полоса прокрутки, клавиатура, переход по якорю: уступаем им страницу.
+      if (Math.abs(externalShift) > EXTERNAL_JUMP_PX) {
+        cancelAnimation();
+        return;
+      }
+      // Мелкий сдвиг принимаем и едем дальше: иначе инерция обрывалась бы.
+      position += externalShift;
+      targetScroll = Math.min(Math.max(targetScroll + externalShift, 0), maxScroll());
+
+      const distance = targetScroll - position;
+      if (Math.abs(distance) < SNAP_PX) {
+        applyScroll(targetScroll);
         animationFrame = null;
         return;
       }
 
-      window.scrollTo({ top: currentScroll + distance * EASING, behavior: "instant" });
+      // Шаг считается от времени кадра: на экране 120 Гц и на слабой машине
+      // прокрутка идёт с одной скоростью.
+      const frames = Math.min(Math.max(time - lastFrameTime, 1) / FRAME_MS, MAX_FRAMES_PER_STEP);
+      lastFrameTime = time;
+      position += distance * (1 - (1 - EASING) ** frames);
+      applyScroll(position);
       animationFrame = window.requestAnimationFrame(render);
     };
 
@@ -84,12 +118,16 @@ export function DesktopSmoothScroll() {
 
       event.preventDefault();
 
-      if (animationFrame === null) targetScroll = window.scrollY;
+      const starting = animationFrame === null;
+      if (starting) {
+        targetScroll = window.scrollY;
+        position = targetScroll;
+        appliedScroll = targetScroll;
+        lastFrameTime = performance.now();
+      }
       targetScroll = Math.min(Math.max(targetScroll + deltaY, 0), maxScroll());
 
-      if (animationFrame === null) {
-        animationFrame = window.requestAnimationFrame(render);
-      }
+      if (starting) animationFrame = window.requestAnimationFrame(render);
     };
 
     const enable = () => {
