@@ -89,7 +89,7 @@ export function Cases() {
                 <div><small>{caseStudy.evidence ? "Мой вклад" : "Система"}</small><p>{caseStudy.system}</p></div>
                 <div className="case-results"><small>Результат</small>{caseStudy.results.map((result) => <p key={result}>{renderResult(result, caseStudy.resultLink)}</p>)}</div>
                 {caseStudy.evidence ? (
-                  <div className="case-evidence"><small>Evidence</small>{caseStudy.evidence.map((item) => <p key={item}>{item}</p>)}</div>
+                  <div className="case-evidence"><small>Подтверждение</small>{caseStudy.evidence.map((item) => <p key={item}>{item}</p>)}</div>
                 ) : null}
                 {caseStudy.visual ? (
                   <CaseVisual visual={caseStudy.visual} company={caseStudy.company} />

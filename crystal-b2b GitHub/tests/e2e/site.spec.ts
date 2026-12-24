@@ -22,7 +22,7 @@ test("основная страница загружается без runtime-о
 
   await page.goto("/", { waitUntil: "networkidle" });
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Маркетинг – это управляемая инвестиция в рост прибыли");
-  await expect(page.locator(".scroll-scene[data-motion-ready='true']")).toHaveCount(3);
+  await expect(page.locator(".scroll-scene[data-motion-ready='true']")).toHaveCount(2);
   await expect(page.getByRole("heading", { name: "Давайте определим курс." })).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -71,6 +71,50 @@ test("на desktop колёсико прокручивает страницу п
   expect(settledPosition).toBeGreaterThan(earlyPosition);
 });
 
+test("инерция колеса доходит до цели, останавливается и не спорит с полосой прокрутки", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/", { waitUntil: "networkidle" });
+  // До подгонки первого экрана его высота ещё меняется, и цель сдвигается.
+  await expect(page.locator(".hero")).toHaveAttribute("data-fitted", "true");
+  await page.mouse.move(600, 500);
+  const scrollY = () => page.evaluate(() => Math.round(window.scrollY));
+
+  await page.mouse.wheel(0, 800);
+  await expect.poll(scrollY).toBe(800);
+
+  // Перенос ползунка: посреди инерции страницу двигает не колесо.
+  await page.mouse.wheel(0, 1200);
+  await page.waitForTimeout(60);
+  await page.evaluate(() => window.scrollTo({ top: 3000, behavior: "instant" }));
+  await page.waitForTimeout(700);
+  expect(await scrollY()).toBe(3000);
+
+  // Оба края достижимы полностью.
+  const bottom = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+  await page.evaluate((top) => window.scrollTo({ top, behavior: "instant" }), bottom - 500);
+  await page.waitForTimeout(100);
+  await page.mouse.wheel(0, 5000);
+  await expect.poll(scrollY).toBe(bottom);
+  await page.evaluate(() => window.scrollTo({ top: 500, behavior: "instant" }));
+  await page.waitForTimeout(100);
+  await page.mouse.wheel(0, -5000);
+  await expect.poll(scrollY).toBe(0);
+});
+
+test("на телефоне переход из меню не прячет подпись раздела под шапку", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/", { waitUntil: "networkidle" });
+  for (const id of ["results", "offer", "cases", "experience"]) {
+    await page.getByRole("button", { name: "Меню" }).click();
+    await page.locator(`#mobile-menu a[href="/#${id}"]`).click();
+    await expect.poll(() => page.evaluate((name) => {
+      const label = document.querySelector(`#${name} .section-label`)!.getBoundingClientRect();
+      const header = document.querySelector(".site-header")!.getBoundingClientRect();
+      return label.top - header.bottom >= 8 && label.top < 200;
+    }, id)).toBe(true);
+  }
+});
+
 test("инерционная прокрутка не включается на mobile", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/", { waitUntil: "networkidle" });
@@ -92,7 +136,6 @@ test("выбранные animation overlays отключены", async ({ page }
 
   await expect(page.locator(".flow-visual")).toHaveCSS("display", "none");
   await expect(page.locator(".system-processes-map")).toHaveCSS("display", "none");
-  await expect(page.locator(".architecture-trace-map")).toHaveCSS("display", "none");
 });
 
 test("утверждённые ролики усиливают desktop-сцены", async ({ page }) => {
@@ -105,7 +148,6 @@ test("утверждённые ролики усиливают desktop-сцен�
 
   for (const [scene, video, source] of [
     [".flow-scene", ".flow-video", "/media/video/03-control-flow.mp4"],
-    [".architecture-scene", ".architecture-video", "/media/video/04-connected-system.mp4"],
   ] as const) {
     await page.locator(scene).scrollIntoViewIfNeeded();
     await expect(page.locator(video)).toHaveAttribute("src", source);
@@ -124,7 +166,6 @@ test("на mobile утверждённые ролики работают по т
 
   for (const [scene, video, source] of [
     [".flow-scene", ".flow-video", "/media/video/03-control-flow.mp4"],
-    [".architecture-scene", ".architecture-video", "/media/video/04-connected-system.mp4"],
   ] as const) {
     await page.locator(scene).scrollIntoViewIfNeeded();
     await expect(page.locator(video)).toHaveAttribute("src", source);
@@ -134,9 +175,12 @@ test("на mobile утверждённые ролики работают по т
   await context.close();
 });
 
-test("Control the Flow не меняет положение видео при прокрутке", async ({ page }) => {
+test("Control the Flow: видео и строки стоят, слова загораются и гаснут обратно", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/", { waitUntil: "networkidle" });
+  // Высоту сцены задаёт скрипт движения. Прокрутка до его готовности попадала
+  // в начало сцены, и состояние не наступало - тест падал через раз.
+  await expect(page.locator(".scroll-scene[data-motion-ready='true']")).toHaveCount(2);
 
   const seek = async (progress: number) => {
     await page.locator(".flow-scene").evaluate((element, value) => {
@@ -149,12 +193,20 @@ test("Control the Flow не меняет положение видео при п
 
   await seek(0.12);
   await expect(page.locator(".flow-video-media")).toHaveCSS("transform", "none");
-  const crawlAtStart = await page.locator(".flow-crawl").evaluate((element) => getComputedStyle(element).transform);
-  await seek(0.82);
+  const lastWord = page.locator(".flow-thesis .lit-word").last();
+  const dimmed = await lastWord.evaluate((element) => getComputedStyle(element).color);
+  const top = await page.locator(".flow-thesis").boundingBox();
+
+  await seek(1);
   await expect(page.locator(".flow-video-media")).toHaveCSS("transform", "none");
-  const crawlAtEnd = await page.locator(".flow-crawl").evaluate((element) => getComputedStyle(element).transform);
-  expect(crawlAtStart).not.toBe("none");
-  expect(crawlAtEnd).not.toBe(crawlAtStart);
+  await expect(lastWord).toHaveCSS("color", "rgb(241, 182, 93)");
+  // Загорается цвет, а не положение: строки обязаны стоять на месте.
+  expect((await page.locator(".flow-thesis").boundingBox())!.y).toBeCloseTo(top!.y, 0);
+
+  // Обратная прокрутка гасит слова снова.
+  await seek(0.12);
+  await expect.poll(() => lastWord.evaluate((element) => getComputedStyle(element).color)).toBe(dimmed);
+  expect(dimmed).not.toBe("rgb(241, 182, 93)");
 });
 
 test("все пользовательские подписи в абзацах переведены на русский", async ({ page }) => {
@@ -180,22 +232,24 @@ test("визуал System - Processes остаётся закреплённым 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/", { waitUntil: "networkidle" });
 
-  const section = page.locator(".process-scene");
   const sticky = page.locator(".system-processes-sticky");
   await expect(page.locator(".system-processes-item")).toHaveCount(8);
   await expect(sticky).toHaveCSS("position", "sticky");
 
-  const sampleAt = async (offset: number) => {
-    await section.evaluate((element, value) => {
-      const sectionTop = element.getBoundingClientRect().top + window.scrollY;
-      window.scrollTo({ top: sectionTop + Number(value), behavior: "instant" });
-    }, offset);
+  // Доли пути, а не пиксели: длина списка меняется вместе с плотностью вёрстки.
+  const sampleAt = async (share: number) => {
+    await page.locator(".system-processes-list").evaluate((list, value) => {
+      const visual = document.querySelector<HTMLElement>(".system-processes-sticky")!;
+      const listTop = list.getBoundingClientRect().top + window.scrollY;
+      const travel = list.clientHeight - visual.offsetHeight;
+      window.scrollTo({ top: listTop - parseFloat(getComputedStyle(visual).top) + travel * Number(value), behavior: "instant" });
+    }, share);
     await page.waitForTimeout(250);
     return sticky.evaluate((element) => element.getBoundingClientRect().top);
   };
 
-  const first = await sampleAt(650);
-  const second = await sampleAt(1_150);
+  const first = await sampleAt(0.05);
+  const second = await sampleAt(0.95);
   expect(Math.abs(first - second)).toBeLessThan(2);
 });
 
@@ -215,9 +269,12 @@ test("System - Processes переводит систему в связанные
   await expect(section.locator(".system-processes-map path[data-complete='true']")).toHaveCount(8);
 });
 
-test("Flow, Lighthouse и trace controls меняют видимое состояние", async ({ page }) => {
+test("Flow и Lighthouse меняют видимое состояние", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/", { waitUntil: "networkidle" });
+  // Высоту сцены задаёт скрипт движения. Прокрутка до его готовности попадала
+  // в начало сцены, и состояние не наступало - тест падал через раз.
+  await expect(page.locator(".scroll-scene[data-motion-ready='true']")).toHaveCount(2);
 
   const seek = async (selector: string, progress: number) => {
     await page.locator(selector).evaluate((element, value) => {
@@ -228,21 +285,13 @@ test("Flow, Lighthouse и trace controls меняют видимое состо�
     await page.waitForTimeout(500);
   };
 
-  await seek(".flow-scene", 0.62);
+  await seek(".flow-scene", 0.3);
   await expect(page.locator(".flow-scene")).toHaveAttribute("data-flow-state", "output");
   await expect(page.locator(".flow-route")).toHaveCount(4);
 
   await seek(".lighthouse-scene", 0.62);
   await expect(page.locator(".lighthouse-scene")).toHaveAttribute("data-lighthouse-state", "course");
   await expect(page.locator(".beacon-course-line")).toHaveCount(1);
-
-  const trace = page.getByRole("button", { name: /Путь контента/ });
-  await trace.click();
-  const camera = page.locator(".architecture-camera");
-  await expect(camera).toHaveAttribute("data-trace", "content");
-  await page.waitForTimeout(850);
-  await expect(camera.locator(".architecture-trace[data-route='content']")).toHaveCSS("opacity", "1");
-  await expect(page.locator(".trace-status")).toContainText("КОНТЕНТ - СПРОС - ПОСАДОЧНАЯ СТРАНИЦА - ЛИД - CRM - ПРОДАЖИ");
 });
 
 test("reduced motion показывает полное статическое состояние", async ({ browser }) => {
@@ -253,9 +302,10 @@ test("reduced motion показывает полное статическое с
   const page = await context.newPage();
   await page.goto("/", { waitUntil: "networkidle" });
   await expect(page.locator(".scroll-scene[data-motion-ready='true']")).toHaveCount(0);
-  await expect(page.locator(".flow-static-summary")).toBeVisible();
+  // Без движения весь тезис горит сразу, а экран продукта стоит ровно.
+  await expect(page.locator(".flow-thesis .lit-word").last()).toHaveCSS("color", "rgb(241, 182, 93)");
+  await expect(page.locator(".product-frame")).toHaveCSS("transform", "none");
   await expect(page.locator(".beacon-static-summary")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Система становится управляемой, когда видны связи." })).toBeVisible();
   await expect(page.locator("video[src]")).toHaveCount(0);
   await context.close();
 });
@@ -343,3 +393,163 @@ for (const route of ["/", "/faq"] as const) {
     });
   }
 }
+
+test("числа результатов читаются как рост, а не как диапазон", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/", { waitUntil: "networkidle" });
+
+  const values = (await page.locator(".metric-value").allInnerTexts()).map((text) => text.replace(/\s+/g, " "));
+  expect(values).toEqual(expect.arrayContaining(["с 24 до 1", "с 60 до 200", "с 4 000 до 2 300 ₽"]));
+  const pageText = await page.locator("main").innerText();
+  expect(pageText).not.toMatch(/60 - 200|24 - 1|4 000 - 2 300/);
+});
+
+test("у каждого формата есть цена и своя кнопка с готовой темой заявки", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/", { waitUntil: "networkidle" });
+
+  await expect(page.locator(".offer-price")).toHaveText(["50 000 ₽", "от 150 000 ₽", "от 300 000 ₽"]);
+  for (const [cta, task] of [
+    ["Заказать аудит", "Нужен аудит системы."],
+    ["Обсудить автоматизацию", "Нужна автоматизация процесса."],
+    ["Обсудить сервис", "Нужен сервис под ключ."],
+  ] as const) {
+    await page.getByRole("button", { name: cta }).click();
+    await expect(page.locator("#lead-task")).toHaveValue(task);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("body")).not.toHaveAttribute("data-modal-open", "true");
+  }
+});
+
+test("в FAQ и в карточке формата одна цена аудита", async ({ page }) => {
+  await page.goto("/faq", { waitUntil: "networkidle" });
+  await expect(page.locator("main")).toContainText("Аудит системы - 50 000 ₽");
+});
+
+test("на телефоне кнопка заявки появляется в шапке после начала прокрутки", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/", { waitUntil: "networkidle" });
+  const button = page.locator(".header-contact-compact");
+  await expect(button).toBeHidden();
+
+  await page.evaluate(() => window.scrollTo({ top: 900, behavior: "instant" }));
+  await expect(button).toBeVisible();
+  // Самый узкий экран: имя, кнопка и меню не должны наезжать друг на друга.
+  const [mark, cta, menu] = await Promise.all(
+    [".site-mark", ".header-contact-compact", ".menu-toggle"].map((selector) => page.locator(selector).boundingBox()),
+  );
+  const markText = await page.locator(".site-mark > span").evaluate((element) => element.getBoundingClientRect().right);
+  expect(markText).toBeLessThanOrEqual(cta!.x);
+  expect(mark!.x).toBeGreaterThanOrEqual(0);
+  expect(cta!.x + cta!.width).toBeLessThanOrEqual(menu!.x);
+
+  await button.click();
+  await expect(page.locator("body")).toHaveAttribute("data-modal-open", "true");
+});
+
+test("первый экран не прыгает, когда шрифт приходит поздно", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route(/\.woff2/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    await route.continue();
+  });
+  await page.addInitScript(() => {
+    const store = window as typeof window & { layoutShift: number };
+    store.layoutShift = 0;
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries() as Array<PerformanceEntry & { value: number; hadRecentInput: boolean }>) {
+        if (!entry.hadRecentInput) store.layoutShift += entry.value;
+      }
+    }).observe({ type: "layout-shift", buffered: true });
+  });
+  await page.goto("/", { waitUntil: "networkidle" });
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(500);
+
+  // Порог «хорошо» у Core Web Vitals - 0,1; до правки здесь было 0,1275.
+  expect(await page.evaluate(() => (window as typeof window & { layoutShift: number }).layoutShift)).toBeLessThan(0.05);
+});
+
+test("номера разделов идут подряд", async ({ page }) => {
+  await page.goto("/", { waitUntil: "networkidle" });
+  const labels = await page.locator("main .section-label > span").allInnerTexts();
+  expect(labels.map(Number)).toEqual(labels.map((_, index) => index + 1));
+});
+
+test("продукт и кейсы идут сразу за форматами, вопросы - прямо перед формой", async ({ page }) => {
+  await page.goto("/", { waitUntil: "networkidle" });
+  const order = await page.locator("main > section").evaluateAll((sections) =>
+    sections.map((section) => section.id || section.classList[section.classList.length - 1]),
+  );
+  const offer = order.indexOf("offer");
+  expect(order.slice(offer, offer + 4)).toEqual(["offer", "product", "cases", "flow-scene"]);
+  expect(order.slice(-2)).toEqual(["faq", "contact"]);
+});
+
+for (const viewport of [
+  { width: 1440, height: 900, image: "preview-desktop.webp" },
+  { width: 390, height: 844, image: "preview-mobile.webp" },
+] as const) {
+  test(`экран продукта выпрямляется и открывает живой интерфейс ${viewport.width}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/", { waitUntil: "networkidle" });
+    const frame = page.locator(".product-frame");
+    const seek = async (lift: number) => {
+      await page.locator(".product-stage").evaluate((element, value) => {
+        window.scrollTo({ top: element.getBoundingClientRect().top + scrollY - innerHeight * Number(value), behavior: "instant" });
+      }, lift);
+      await page.waitForTimeout(900);
+    };
+    const tilt = () => frame.evaluate((element) => {
+      const matrix = new DOMMatrixReadOnly(getComputedStyle(element).transform);
+      return Math.round((Math.atan2(matrix.m23, matrix.m22) * 180) / Math.PI);
+    });
+
+    await seek(0.9);
+    expect(await tilt()).toBeGreaterThan(15);
+    await seek(0.12);
+    await expect.poll(tilt).toBe(0);
+    await expect(frame.locator("img")).toHaveJSProperty("complete", true);
+    expect(await frame.locator("img").evaluate((image: HTMLImageElement) => image.currentSrc)).toContain(viewport.image);
+    await seek(0.9);
+    expect(await tilt()).toBeGreaterThan(15);
+
+    await expect(page.locator(".product-footer")).toContainText("демонстрационные данные");
+    await page.locator("#product").getByRole("button", { name: "Посмотреть интерфейс" }).click();
+    await expect(page.locator("iframe.artifact-page")).toHaveAttribute("src", "/demo/bi-dashboard/index.html");
+  });
+}
+
+test("вопросы на главной совпадают со страницей FAQ и открываются с клавиатуры", async ({ page }) => {
+  await page.goto("/faq", { waitUntil: "networkidle" });
+  const full = await page.locator(".faq-section .case-title b").allInnerTexts();
+
+  await page.goto("/", { waitUntil: "networkidle" });
+  const questions = page.locator("#faq summary");
+  await expect(questions).toHaveCount(4);
+  for (const question of await questions.allInnerTexts()) expect(full).toContain(question.trim());
+  await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(1);
+
+  await questions.nth(1).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#faq details").nth(1)).toContainText("Аудит системы - 50 000 ₽");
+  await expect(page.locator("#faq details").nth(1)).toHaveAttribute("open", "");
+});
+
+for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }] as const) test(`список процессов не дёргает страницу, когда меняется активный пункт ${viewport.width}`, async ({ page }) => {
+  await page.setViewportSize(viewport);
+  await page.goto("/", { waitUntil: "networkidle" });
+  const items = page.locator(".system-processes-item");
+  const heights = () => items.evaluateAll((list) => list.map((item) => Math.round(item.getBoundingClientRect().height)));
+  const before = await heights();
+
+  for (const index of [1, 3, 6]) {
+    await items.nth(index).evaluate((item) => {
+      const rect = item.getBoundingClientRect();
+      window.scrollTo({ top: rect.top + scrollY - innerHeight * 0.48 + rect.height / 2, behavior: "instant" });
+    });
+    await expect(items.nth(index)).toHaveAttribute("data-active", "true");
+    await page.waitForTimeout(600);
+    expect(await heights()).toEqual(before);
+  }
+});

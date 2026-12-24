@@ -28,6 +28,9 @@ export function Offer() {
               </ul>
               <p className="offer-meta">{tier.timeline}</p>
               <p className="offer-price">{tier.price}</p>
+              <LeadButton className="button offer-cta" placement="offer" task={tier.leadTask}>
+                {tier.cta} <Arrow />
+              </LeadButton>
             </article>
           ))}
         </div>

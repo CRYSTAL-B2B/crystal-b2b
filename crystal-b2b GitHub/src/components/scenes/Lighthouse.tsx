@@ -101,13 +101,14 @@ export function Lighthouse() {
           />
           <div className="beacon-image-shade" />
           <div className="beacon-course-map">
+            {/* Обе линии обходят заголовки: курс идёт под ними и поднимается правее. */}
             <svg viewBox="0 0 1200 700" preserveAspectRatio="none">
               <path className="beacon-noise beacon-noise-a" d="M24 158 C208 72 324 256 498 174 S728 94 892 202 1056 270 1190 138" />
               <path className="beacon-noise beacon-noise-b" d="M0 474 C164 368 298 546 466 456 S734 344 922 488 1086 518 1200 410" />
               <path className="beacon-noise beacon-noise-c" d="M54 620 C220 512 370 622 548 542 S756 458 960 572 1114 602 1190 532" />
-              <path className="beacon-signal-line" pathLength="1" d="M824 512 L824 126" />
-              <path className="beacon-course-line" pathLength="1" d="M86 572 C248 548 336 468 480 486 S650 530 748 410 770 238 824 126" />
-              <circle className="beacon-course-end" cx="824" cy="126" r="9" />
+              <path className="beacon-signal-line" pathLength="1" d="M1010 512 L1010 126" />
+              <path className="beacon-course-line" pathLength="1" d="M86 640 C248 616 336 584 480 600 S700 650 860 600 986 420 1010 126" />
+              <circle className="beacon-course-end" cx="1010" cy="126" r="9" />
             </svg>
             <span className="beacon-map-label beacon-map-label-signal">СТАБИЛЬНЫЙ СИГНАЛ</span>
             <span className="beacon-map-label beacon-map-label-course">УПРАВЛЯЕМЫЙ КУРС</span>

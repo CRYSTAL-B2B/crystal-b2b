@@ -2,14 +2,43 @@
 
 import Image from "next/image";
 import { useLayoutEffect, useRef } from "react";
+import { countWords, LitText } from "@/components/motion/LitText";
 import { ViewportVideo } from "@/components/motion/ViewportVideo";
 import { SectionLabel } from "@/components/ui/SectionLabel";
 import { getGsap } from "@/lib/gsap";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { sectionNumber } from "@/data/section-numbers";
 
+const lines = [
+  { id: "flow-title", plain: "Данные есть. Часть сигнала теряется.", accent: "" },
+  { id: "traffic", plain: "Не обязательно закупать больше трафика.", accent: "" },
+  { id: "result", plain: "Можно получать больше результата", accent: "из того, который уже есть." },
+  { id: "profit", plain: "Дополнительная прибыль\u00a0-", accent: "результат управления системой." },
+] as const;
+
+const wordsIn = ({ plain, accent }: (typeof lines)[number]) => countWords(plain) + (accent ? countWords(accent) : 0);
+
+/** Строки со сквозной нумерацией слов: они загораются подряд через весь текст. */
+const thesis = lines.map((line, index) => ({
+  ...line,
+  from: lines.slice(0, index).reduce((sum, previous) => sum + wordsIn(previous), 0),
+}));
+const TOTAL_WORDS = lines.reduce((sum, line) => sum + wordsIn(line), 0);
+
+/** Доля прокрутки сцены, за которую загорается весь текст: остаток - на чтение. */
+const LIT_SHARE = 0.86;
+
+/**
+ * Управление потоком.
+ *
+ * С 24.12.2026 сцена объединяет три соседние: «Данные и контроль», «Управление
+ * потоком» и «Экономический тезис». Они занимали 3,2 экрана и дважды подряд
+ * говорили, что прибыль - результат управления. Текст стоит на месте и
+ * загорается по словам, видео остаётся фоном.
+ */
 export function ControlFlow() {
   const sectionRef = useRef<HTMLElement>(null);
+  const thesisRef = useRef<HTMLDivElement>(null);
   const reducedMotion = useReducedMotion();
 
   useLayoutEffect(() => {
@@ -24,11 +53,6 @@ export function ControlFlow() {
       section.dataset.motionReady = "true";
 
       const context = gsap.context(() => {
-        const crawl = section.querySelector<HTMLElement>(".flow-crawl");
-        if (!crawl) return;
-
-        gsap.set(crawl, { yPercent: 0 });
-
         let flowState = "loss";
         const setFlowState = (next: string) => {
           if (next === flowState) return;
@@ -36,19 +60,12 @@ export function ControlFlow() {
           section.dataset.flowState = next;
         };
         const timeline = gsap.timeline({
-          defaults: { ease: "power2.inOut" },
           scrollTrigger: {
             trigger: section,
-            start: "top top",
+            start: "top 40%",
             end: "bottom bottom",
-            scrub: 0.6,
+            scrub: 0.4,
             invalidateOnRefresh: true,
-            onEnter: () => {
-              section.dataset.flowPinned = "true";
-            },
-            onLeaveBack: () => {
-              delete section.dataset.flowPinned;
-            },
             onUpdate: (trigger) => {
               const nextState = trigger.progress < 0.2
                 ? "loss"
@@ -62,14 +79,15 @@ export function ControlFlow() {
           },
         });
 
-        timeline.to(crawl, { yPercent: -68, duration: 1, ease: "none" });
+        timeline
+          .fromTo(thesisRef.current, { "--lit": 0 }, { "--lit": TOTAL_WORDS, duration: LIT_SHARE, ease: "none" })
+          .to({}, { duration: 1 - LIT_SHARE });
 
         requestAnimationFrame(() => ScrollTrigger.refresh());
       }, section);
 
       cleanupMotion = () => {
         delete section.dataset.motionReady;
-        delete section.dataset.flowPinned;
         section.dataset.flowState = "loss";
         context.revert();
       };
@@ -135,34 +153,17 @@ export function ControlFlow() {
           <p className="flow-frame-caption">ВХОД - КОНТРОЛЬ - ПОЛЕЗНЫЙ РЕЗУЛЬТАТ - ОБРАТНАЯ СВЯЗЬ</p>
         </div>
 
-        <div className="flow-copy-stack" aria-live="off">
-          <div className="flow-crawl">
-            <div className="flow-statement">
-              <p>НЕКОНТРОЛИРУЕМЫЙ ПОТОК</p>
-              <h2 id="flow-title">Данные есть. Часть сигнала теряется.</h2>
-            </div>
-            <div className="flow-statement">
-              <p>ПОЛЕ КОНТРОЛЯ</p>
-              <div className="scene-statement-heading">Те же данные. <em>Меньше потерь.</em></div>
-            </div>
-            <div className="flow-statement">
-              <p>ПОЛЕЗНЫЙ РЕЗУЛЬТАТ</p>
-              <div className="scene-statement-heading">Те же лиды. <em>Больше результата.</em></div>
-            </div>
-            <div className="flow-statement">
-              <p>ОБРАТНАЯ СВЯЗЬ</p>
-              <div className="scene-statement-heading">Дополнительная прибыль - результат управления.</div>
-            </div>
-            <div className="flow-statement">
-              <p>ПРЕИМУЩЕСТВО АДАПТАЦИИ</p>
-              <div className="scene-statement-heading">Система решений - остаётся преимуществом.</div>
-            </div>
-          </div>
-        </div>
-
-        <div className="flow-static-summary">
-          <p>ДАННЫЕ - КОНТРОЛЬ - МЕНЬШЕ ПОТЕРЬ - ЦЕННОСТЬ - ОБРАТНАЯ СВЯЗЬ</p>
-          <div className="scene-statement-heading">Те же лиды. <em>Больше результата.</em></div>
+        <div className="flow-thesis" ref={thesisRef}>
+          <p className="flow-lede">Связать процессы недостаточно. Нужно видеть, что происходит между ними.</p>
+          {thesis.map(({ id, plain, accent, from }) => {
+            const Line = id === "flow-title" ? "h2" : "p";
+            return (
+              <Line className="flow-line" id={id === "flow-title" ? id : undefined} key={id}>
+                <LitText text={plain} from={from} />
+                {accent ? <>{" "}<em><LitText text={accent} from={from + countWords(plain)} /></em></> : null}
+              </Line>
+            );
+          })}
         </div>
       </div>
     </section>

@@ -63,6 +63,11 @@ export function Header() {
           {leadCopy.action} <Arrow />
         </LeadButton>
       </div>
+      {/* Только на узком экране и только после начала прокрутки: на первом
+          экране рядом стоит такая же кнопка Hero. */}
+      <LeadButton placement="header" className="header-contact-compact" event="navigation_contact" label={leadCopy.action}>
+        {leadCopy.actionShort}
+      </LeadButton>
       <button
         ref={buttonRef}
         className="menu-toggle"

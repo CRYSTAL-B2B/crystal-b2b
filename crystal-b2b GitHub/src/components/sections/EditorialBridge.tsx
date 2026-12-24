@@ -6,14 +6,13 @@ type EditorialBridgeProps = {
   label: string;
   title: React.ReactNode;
   body: React.ReactNode;
-  dark?: boolean;
 };
 
-export function EditorialBridge({ id, index, label, title, body, dark = false }: EditorialBridgeProps) {
+export function EditorialBridge({ id, index, label, title, body }: EditorialBridgeProps) {
   return (
     <section
       id={id}
-      className={`editorial-bridge${dark ? " editorial-bridge-dark" : ""}`}
+      className="editorial-bridge"
       data-plate={index}
     >
       <div className="container">

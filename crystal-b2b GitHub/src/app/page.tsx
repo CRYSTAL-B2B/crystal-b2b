@@ -5,8 +5,6 @@ import { Hero } from "@/components/sections/Hero";
 import { EditorialBridge } from "@/components/sections/EditorialBridge";
 import { SystemProcesses } from "@/components/scenes/SystemProcesses";
 import { ControlFlow } from "@/components/scenes/ControlFlow";
-import { EconomicThesis } from "@/components/sections/EconomicThesis";
-import { ConnectedSystem } from "@/components/scenes/ConnectedSystem";
 import { Results } from "@/components/sections/Results";
 import { Cases } from "@/components/sections/Cases";
 import { Offer } from "@/components/sections/Offer";
@@ -15,6 +13,8 @@ import { Competencies } from "@/components/sections/Competencies";
 import { Experience } from "@/components/sections/Experience";
 import { Principles } from "@/components/sections/Principles";
 import { Lighthouse } from "@/components/scenes/Lighthouse";
+import { HomeFaq } from "@/components/sections/HomeFaq";
+import { ProductShowcase } from "@/components/sections/ProductShowcase";
 import { Contact } from "@/components/sections/Contact";
 import { DesktopSmoothScroll } from "@/components/motion/DesktopSmoothScroll";
 import { ScrollToHashOnLoad } from "@/components/motion/ScrollToHashOnLoad";
@@ -50,12 +50,7 @@ export default function Home() {
       <SystemAvatar />
       <main id="main">
         <Hero />
-        {/* Порядок задан владельцем. Названные им блоки идут ровно так, как он
-            перечислил; четыре неназванных (процессы, экономический тезис,
-            связанная система, сигнал) стоят там, где к ним ведёт
-            повествование: сцена процессов сразу за «Что такое система», тезис
-            и связанная система - за «Управлением потоком», сигнал - перед
-            контактом. Порядок обязан совпадать с SECTION_ORDER в
+        {/* Порядок задан владельцем и обязан совпадать с SECTION_ORDER в
             src/data/section-numbers.ts, иначе поедут номера подписей. */}
         <EditorialBridge
           id="system"
@@ -67,22 +62,19 @@ export default function Home() {
         <SystemProcesses />
         <Results />
         <Offer />
-        <Testimonials />
-        <EditorialBridge
-          index={sectionNumber("control")}
-          label="Данные и контроль"
-          title={<>Связать процессы недостаточно. <br /><em>Нужно видеть, что происходит между ними.</em></>}
-          body={<>Каждый контакт, переход, реакция, потеря и сделка создают данные. Управляемость этим потоком позволяет извлекать больше результата из уже существующего спроса.</>}
-          dark
-        />
-        <ControlFlow />
-        <EconomicThesis />
-        <ConnectedSystem />
+        {/* Сначала продукт в работе и кейсы, потом объяснение, почему это
+            работает: так решил владелец 24.12.2026. До этого кейсы стояли
+            после четырёх концептуальных сцен, через 13 экранов от начала. */}
+        <ProductShowcase />
         <Cases />
+        <ControlFlow />
         <Principles />
         <Experience />
         <Competencies />
         <Lighthouse />
+        {/* Перед формой - то, что снимает сомнения: отзывы и частые вопросы. */}
+        <Testimonials />
+        <HomeFaq />
         <Contact />
       </main>
       <Footer />

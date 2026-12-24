@@ -18,7 +18,7 @@ export const faqItems: readonly FaqItem[] = [
     tag: "Стоимость",
     question: "Сколько стоят услуги?",
     answer:
-      "Два уровня. Простая автоматизация - от 150 000 ₽. Сервис под ключ - от 300 000 ₽. Точный объём и стоимость определяются после первого разговора о задаче.",
+      "Три формата. Аудит системы - 50 000 ₽. Простая автоматизация - от 150 000 ₽. Сервис под ключ - от 300 000 ₽. Точный объём и стоимость определяются после первого разговора о задаче.",
   },
   {
     id: "tasks",
@@ -68,3 +68,10 @@ export const faqItems: readonly FaqItem[] = [
     answer: "Работаю очно и удалённо, в зависимости от типа задачи и целесообразности.",
   },
 ] as const;
+
+/** Вопросы на главной, перед формой: те, что мешают оставить заявку. */
+const HOME_FAQ_IDS = ["agency", "price", "start", "measurability"] as const;
+
+export const homeFaqItems: readonly FaqItem[] = HOME_FAQ_IDS.flatMap((id) =>
+  faqItems.filter((item) => item.id === id),
+);
