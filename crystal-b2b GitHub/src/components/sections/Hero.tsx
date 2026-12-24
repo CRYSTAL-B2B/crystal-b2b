@@ -39,7 +39,10 @@ export function Hero() {
       const zoom = rect.width ? rect.width / 100 : 1;
       return rect.height ? rect.height / zoom : innerHeight;
     };
-    let frame = 0, disposed = false;
+    // Ниже первого экрана аватар уменьшается, но полоса под него здесь должна
+    // остаться прежней - крупный размер отдаёт dockController.
+    const heroAvatarHeight = () => Number(avatar?.dataset.heroSize) || (avatar?.getBoundingClientRect().height ?? 147);
+    let frame = 0, disposed = false, avatarHeight = 0;
     const fit = () => {
       frame = 0;
       const height = viewportHeight();
@@ -57,7 +60,8 @@ export function Hero() {
       const top = headerHeight + (mobileDock.matches ? 72 : 172);
       // На мобильном аватар стоит в правом нижнем углу - держим под него полосу,
       // иначе на невысоких экранах (375x667 и ниже) он накрывает кнопки.
-      const reserved = mobileDock.matches ? (avatar?.getBoundingClientRect().height ?? 147) + 14 : 0;
+      avatarHeight = heroAvatarHeight();
+      const reserved = mobileDock.matches ? avatarHeight + 14 : 0;
       const available = Math.max(1, height - top - 24 - reserved);
       hero.style.setProperty('--hero-content-top', `${top}px`);
       // Keep the available line width while scaling, rather than shrinking text into a narrow column.
@@ -75,7 +79,9 @@ export function Hero() {
     };
     const schedule = () => { if (!disposed && !frame) frame = requestAnimationFrame(fit); };
     const observer = new ResizeObserver(schedule);
-    observer.observe(copy); if (header) observer.observe(header); if (avatar) observer.observe(avatar);
+    observer.observe(copy); if (header) observer.observe(header); 
+    const avatarObserver = new ResizeObserver(() => { if (heroAvatarHeight() !== avatarHeight) schedule(); });
+    if (avatar) avatarObserver.observe(avatar);
     // Пересчитываем только на настоящее изменение размеров - смену ориентации
     // или ресайз окна. На мобильном `resize` прилетает и от сворачивания
     // адресной строки, но ширина и svh при этом те же, так что такие события
@@ -93,7 +99,7 @@ export function Hero() {
     pointerPreference.addEventListener('change', schedule);
     mobileDock.addEventListener('change', schedule);
     void document.fonts.ready.then(schedule); schedule();
-    return () => { disposed = true; cancelAnimationFrame(frame); observer.disconnect(); probe.remove(); window.removeEventListener('resize', onResize); orientation.removeEventListener('change', schedule); motionPreference.removeEventListener('change', schedule); pointerPreference.removeEventListener('change', schedule); mobileDock.removeEventListener('change', schedule); };
+    return () => { disposed = true; cancelAnimationFrame(frame); observer.disconnect(); avatarObserver.disconnect(); probe.remove(); window.removeEventListener('resize', onResize); orientation.removeEventListener('change', schedule); motionPreference.removeEventListener('change', schedule); pointerPreference.removeEventListener('change', schedule); mobileDock.removeEventListener('change', schedule); };
   }, []);
 
   useEffect(() => {

@@ -19,7 +19,8 @@ export function createDockController(root: HTMLElement, handle: HTMLButtonElemen
   let target = { ...position }, size = { width: 0, height: 0 };
   let bounds: Bounds = { left: 0, top: 0, right: 0, bottom: 0 };
   let scale = 1, frame = 0, layoutFrame = 0, gsap: typeof Gsap | undefined;
-  let interaction: Interaction = 'idle', destroyed = false, suppressClick = false;
+  let interaction: Interaction = 'idle', destroyed = false, suppressClick = false, compact = false;
+  let scaleTimer: ReturnType<typeof setTimeout> | undefined;
   let gesture: { id: number; start: Point; origin: Point; dragged: boolean } | null = null;
   function render() {
     root.style.transform = `translate3d(${position.x / scale}px, ${position.y / scale}px, 0)`;
@@ -42,9 +43,14 @@ export function createDockController(root: HTMLElement, handle: HTMLButtonElemen
       bottom: top + height - margin - parseFloat(safe.paddingBottom) * scale,
     };
     const availableHeight = Math.max(1, bounds.bottom - bounds.top);
-    const preferred = (mobile.matches ? config.avatar.mobileSize : config.avatar.desktopSize) * scale;
     const limit = availableHeight / scale < config.avatar.shortViewportHeight ? availableHeight * config.avatar.shortViewportRatio : availableHeight;
-    const side = Math.max(1, Math.min(preferred, bounds.right - bounds.left, limit));
+    const fit = (preferred: number) => Math.max(1, Math.min(preferred * scale, bounds.right - bounds.left, limit));
+    const full = fit(mobile.matches ? config.avatar.mobileSize : config.avatar.desktopSize);
+    const side = compact ? Math.min(full, fit(mobile.matches ? config.avatar.compactMobileSize : config.avatar.compactDesktopSize)) : full;
+    // Первый экран оставляет под аватар полосу. Ей нужен крупный размер, даже
+    // когда аватар ниже по странице уже уменьшился: иначе текст Hero
+    // пересчитывался бы при каждой прокрутке туда и обратно.
+    root.dataset.heroSize = String(full);
     size = { width: side, height: side };
     root.style.setProperty('--avatar-size', `${side / scale}px`);
     root.dataset.mobile = String(mobile.matches);
@@ -56,6 +62,19 @@ export function createDockController(root: HTMLElement, handle: HTMLButtonElemen
     callbacks.layout();
   }
   function scheduleLayout() { if (!destroyed && !layoutFrame) layoutFrame = requestAnimationFrame(measure); }
+  function endScaling() { clearTimeout(scaleTimer); scaleTimer = undefined; delete root.dataset.scaling; }
+  function setCompact(next: boolean) {
+    if (compact === next) return;
+    compact = next; root.dataset.compact = String(next);
+    // Плавно - только в покое: во время перетаскивания переход отставал бы от
+    // пальца. По окончании замер повторяется: посреди перехода размеры дробные.
+    endScaling();
+    if (interaction === 'idle' && !gesture && !reduced.matches) {
+      root.dataset.scaling = 'true';
+      scaleTimer = setTimeout(() => { endScaling(); scheduleLayout(); }, config.avatar.scaleMs + 60);
+    }
+    scheduleLayout();
+  }
   function completeSnap() {
     render(); state('idle'); persist(); callbacks.layout();
     trackEvent('avatar_snap', { edge: dock.edge });
@@ -78,7 +97,7 @@ export function createDockController(root: HTMLElement, handle: HTMLButtonElemen
   }
   function pointerDown(event: PointerEvent) {
     if (gesture || !event.isPrimary || event.button !== 0 || root.inert) return;
-    stopTween(); if (interaction === 'snapping') state('idle');
+    stopTween(); endScaling(); if (interaction === 'snapping') state('idle');
     gesture = { id: event.pointerId, start: { x: event.clientX, y: event.clientY }, origin: { ...position }, dragged: false };
     handle.setPointerCapture(event.pointerId);
   }
@@ -121,13 +140,13 @@ export function createDockController(root: HTMLElement, handle: HTMLButtonElemen
   return {
     get position() { return { ...position }; }, get bounds() { return { ...bounds }; }, get size() { return { ...size }; },
     get suppressingClick() { return suppressClick; }, get dock() { return dock; }, get scale() { return scale; }, get moving() { return interaction !== 'idle'; }, get mobile() { return mobile.matches; },
-    setAnimator(animation: typeof Gsap) { gsap = animation; }, remeasure: scheduleLayout,
+    setAnimator(animation: typeof Gsap) { gsap = animation; }, remeasure: scheduleLayout, setCompact,
     cancel() { release(); stopTween(); Object.assign(position,dockPosition(dock,size,bounds)); render(); state('idle'); },
     destroy() {
       destroyed = true;
       const captured=gesture?.id;gesture=null;
       if(captured!==undefined && handle.hasPointerCapture(captured))handle.releasePointerCapture(captured);
-      stopTween(); cancelAnimationFrame(frame); cancelAnimationFrame(layoutFrame); delete document.body.dataset.avatarDragging;
+      stopTween(); endScaling(); cancelAnimationFrame(frame); cancelAnimationFrame(layoutFrame); delete document.body.dataset.avatarDragging;
       resize.disconnect(); window.removeEventListener('resize',scheduleLayout);
       window.visualViewport?.removeEventListener('resize',scheduleLayout); window.visualViewport?.removeEventListener('scroll',scheduleLayout); mobile.removeEventListener('change',scheduleLayout);
       handle.removeEventListener('pointerdown',pointerDown); handle.removeEventListener('pointermove',pointerMove); handle.removeEventListener('pointerup',release); handle.removeEventListener('pointercancel',release); handle.removeEventListener('lostpointercapture',release);

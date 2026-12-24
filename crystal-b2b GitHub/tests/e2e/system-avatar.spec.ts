@@ -13,7 +13,8 @@ async function drag(page:Page,x:number,y:number){
   await page.mouse.move(r.x+r.width/2,r.y+r.height/2);await page.mouse.down();await page.mouse.move(x,y,{steps:8});await page.mouse.up();
   await expect(page.locator(widget)).toHaveAttribute('data-interaction','idle');await safe(page);
 }
-async function open(page:Page){await page.locator(handle).focus();await page.keyboard.press('Enter');await expect(page.locator(panel)).toHaveAttribute('aria-hidden','false');await page.waitForTimeout(250);}
+// У форм и калькулятора аватара нет: прежде чем открывать, ждём его возвращения.
+async function open(page:Page){await expect(page.locator(widget)).toBeVisible();await page.locator(handle).focus();await page.keyboard.press('Enter');await expect(page.locator(panel)).toHaveAttribute('aria-hidden','false');await page.waitForTimeout(250);}
 async function scrollTo(page:Page,y:number){await page.evaluate(y=>window.scrollTo({top:y,behavior:'instant'}),y);await page.waitForTimeout(350);}
 test.use({viewport:{width:1440,height:900}});
 
@@ -55,7 +56,7 @@ test('Hero stays quiet; manual task picker survives scroll and drag',async({page
  await start(page);await scrollTo(page,180);await expect(page.locator(panel)).toHaveAttribute('aria-hidden','true');
  await open(page);await expect(page.locator('.avatar-task-option')).toHaveCount(4);
  await screen(page,'#results');await expect(page.locator(panel)).toHaveAttribute('data-mode','question');
- const r=(await page.locator(widget).boundingBox())!;await page.mouse.move(r.x+100,r.y+100);await page.mouse.down();await page.mouse.move(1000,450);await expect(page.locator(panel)).toHaveAttribute('aria-hidden','true');await page.mouse.up();await expect(page.locator(widget)).toHaveAttribute('data-interaction','idle');await expect(page.locator(panel)).toHaveAttribute('aria-hidden','false');await safe(page,panel);
+ const r=(await page.locator(widget).boundingBox())!;await page.mouse.move(r.x+r.width/2,r.y+r.height/2);await page.mouse.down();await page.mouse.move(1000,450);await expect(page.locator(panel)).toHaveAttribute('aria-hidden','true');await page.mouse.up();await expect(page.locator(widget)).toHaveAttribute('data-interaction','idle');await expect(page.locator(panel)).toHaveAttribute('aria-hidden','false');await safe(page,panel);
  await page.keyboard.press('Escape');await scrollTo(page,0);await expect(page.locator(panel)).toHaveAttribute('aria-hidden','true');
 });
 test('mobile, orientation, short viewport, zoom and invalid storage',async({page})=>{
@@ -218,4 +219,44 @@ test('background overscan shrinks while preserving coverage at both parallax ext
  await expect(page.locator('.hero-image').first()).toHaveCSS('animation-name','none');
  await page.emulateMedia({reducedMotion:'no-preference'});
  await expect.poll(()=>page.locator('.hero-media').evaluate(e=>Number((e as HTMLElement).style.getPropertyValue('--hero-cover-scale')))).toBeCloseTo(1.022222,4);
+});
+
+// Ниже первого экрана аватар уменьшается, у полей ввода его нет.
+const width=(page:Page)=>page.locator(widget).evaluate(e=>Math.round(e.getBoundingClientRect().width));
+for(const [viewport,full,compact] of [[{width:1440,height:900},282,96],[{width:390,height:844},147,64]] as const){
+ test(`avatar shrinks below Hero and grows back ${viewport.width}`,async({page})=>{
+  await page.setViewportSize(viewport);await start(page);expect(await width(page)).toBe(full);
+  const scale=()=>page.locator('.hero').evaluate(e=>(e as HTMLElement).style.getPropertyValue('--hero-copy-scale'));const before=await scale();
+  await screen(page,'#results');await expect.poll(()=>width(page)).toBe(compact);await safe(page);
+  await expect(page.locator(widget)).not.toHaveAttribute('data-scaling','true');
+  // Уменьшенный аватар не должен менять кегль первого экрана, пока его не видно.
+  expect(await scale()).toBe(before);
+  await page.locator(handle).click();await expect(page.locator(panel)).toHaveAttribute('data-mode','question');await safe(page,panel);await page.keyboard.press('Escape');
+  await scrollTo(page,0);await expect.poll(()=>width(page)).toBe(full);await safe(page);expect(await scale()).toBe(before);
+ });
+ test(`avatar leaves the contact form free ${viewport.width}`,async({page})=>{
+  await page.setViewportSize(viewport);await start(page);await screen(page,'#contact .contact-form');
+  await expect(page.locator(widget)).toBeHidden();expect(await page.locator(widget).evaluate(e=>(e as HTMLElement).inert)).toBe(true);
+  await screen(page,'#cases');await expect(page.locator(widget)).toBeVisible();expect(await page.locator(widget).evaluate(e=>(e as HTMLElement).inert)).toBe(false);
+ });
+}
+test('open task picker closes when the contact form arrives',async({page})=>{
+ await start(page);await screen(page,'#cases');await open(page);await screen(page,'#contact .contact-form');
+ await expect(page.locator(panel)).toHaveAttribute('aria-hidden','true');await expect(page.locator(widget)).toBeHidden();
+});
+test('reduced motion resizes the avatar without a transition',async({page})=>{
+ await page.emulateMedia({reducedMotion:'reduce'});await start(page);await screen(page,'#results');
+ await expect.poll(()=>width(page)).toBe(96);await expect(page.locator(widget)).not.toHaveAttribute('data-scaling','true');
+});
+test('dragging the small avatar keeps its corner after returning to Hero',async({page})=>{
+ await start(page);await screen(page,'#results');await expect.poll(()=>width(page)).toBe(96);
+ await drag(page,40,860);await expect(page.locator(widget)).toHaveAttribute('data-edge',/left|bottom/);const edge=await page.locator(widget).getAttribute('data-edge');
+ await scrollTo(page,0);await expect.poll(()=>width(page)).toBe(282);await expect(page.locator(widget)).toHaveAttribute('data-edge',edge!);await safe(page);
+});
+test('first load stays light: no master portrait, flash only after a click',async({page})=>{
+ const requests:string[]=[];page.on('request',r=>{if(r.url().includes('/system-avatar/'))requests.push(new URL(r.url()).pathname);});
+ await start(page);await page.waitForTimeout(1800);
+ expect(requests).toContain('/system-avatar/frame/avatar-frame.webp');
+ expect(requests.filter(r=>r.includes('avatar-master')||r.includes('glint'))).toEqual([]);
+ await page.locator('.hero-lede').click();await expect.poll(()=>requests.some(r=>r.endsWith('avatar-glint-onset.mp4'))).toBe(true);
 });

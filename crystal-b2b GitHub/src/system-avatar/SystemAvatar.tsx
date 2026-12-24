@@ -16,11 +16,11 @@ export function SystemAvatar() {
     }).catch(() => { if (root.current) root.current.dataset.failed = 'true'; });
     return () => { abort.abort(); cleanup?.(); };
   }, [open]);
-  return <><div ref={root} className="system-avatar" data-state="idle" data-interaction="idle" style={{'--avatar-desktop-size':`${config.avatar.desktopSize}px`,'--avatar-mobile-size':`${config.avatar.mobileSize}px`,'--avatar-z':config.avatar.zIndex,'--video-fade':`${config.video.crossfadeMs}ms`} as CSSProperties}>
+  return <><div ref={root} className="system-avatar" data-state="idle" data-interaction="idle" style={{'--avatar-desktop-size':`${config.avatar.desktopSize}px`,'--avatar-mobile-size':`${config.avatar.mobileSize}px`,'--avatar-z':config.avatar.zIndex,'--avatar-scale-ms':`${config.avatar.scaleMs}ms`,'--video-fade':`${config.video.crossfadeMs}ms`} as CSSProperties}>
     <span className="avatar-safe-probe" aria-hidden="true" />
     <button type="button" disabled className="avatar-handle" aria-label="Выбрать задачу" aria-describedby="avatar-keyboard-help" aria-controls="avatar-bubble" aria-expanded="false">
       <span className="avatar-portrait" aria-hidden="true">
-        <Image className="avatar-poster" src={config.video.poster} alt="" width={720} height={720} draggable={false} onError={event => {
+        <Image className="avatar-poster" src={config.video.poster} alt="" width={576} height={576} draggable={false} onError={event => {
           const img=event.currentTarget;
           if(root.current?.dataset.imageFallback==='true'){img.style.visibility='hidden';return;}
           if(root.current)root.current.dataset.imageFallback='true';

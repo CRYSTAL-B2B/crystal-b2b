@@ -1,6 +1,14 @@
 export const AVATAR_CONFIG = {
   avatar: {
     desktopSize: 282, mobileSize: 147, mobileBreakpoint: 768,
+    // Ниже первого экрана (решение владельца 24.12.2026): крупный аватар
+    // лежал поверх текста в двух третях положений прокрутки.
+    compactDesktopSize: 96, compactMobileSize: 64, scaleMs: 320,
+    // Доля высоты экрана: первый экран считается ушедшим, когда его нижний
+    // край поднялся выше этой линии.
+    heroLine: .45,
+    // Рядом с этими блоками аватара нет: он закрывал бы поля ввода.
+    hiddenNear: ['#contact .contact-form', '.architect-stage'],
     desktopMargin: 20, mobileMargin: 14, dragThreshold: 5,
     dragSmoothing: .72, snapDuration: .48, minStateDuration: 350,
     // v2: дефолтный угол сменился с левого верхнего на правый - старые
@@ -24,7 +32,10 @@ export const AVATAR_CONFIG = {
     poster: '/system-avatar/motion/posters/avatar-idle.webp',
     imageFallback: '/system-avatar/source/avatar-master.png',
     minQuality: 8, minMouth: 9, minStability: 8,
-    crossfadeMs: 160, loadTimeoutMs: 5000, preloadDelayMs: 1200,
+    crossfadeMs: 160, loadTimeoutMs: 5000,
+    // Вспышка грузится по первому клику. Если сеть медленнее этого, реакцию
+    // пропускаем: вспышка спустя секунды после клика выглядит сбоем.
+    glintMaxWaitMs: 1500,
     hoverDwellMs: 400, reactionCooldownMs: 3500, droppedFrameLimit: .35,
     qualitySampleFrames: 120, qualityBadSamples: 2,
   },

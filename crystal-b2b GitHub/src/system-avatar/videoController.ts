@@ -92,16 +92,20 @@ export function createVideoController(root:HTMLElement,signal:AbortSignal){
     if(!response.ok)throw Error('manifest unavailable');clips=parseVideoManifest(await response.json());
   }).catch(()=>{}).finally(()=>{
     if(destroyed||signal.aborted)return;ready=true;root.dataset.assets='ready';resume();
-    later(()=>{if(blocked||reduced.matches||destroyed)return;
-      // Warm the HTTP cache for reactions; idle is already playing.
-      for(const state of ['idle','glint'] as VideoState[])if(clips[state])void asset(clips[state]!);
-    },config.video.preloadDelayMs);
   });
+  // The flash is fetched on demand: most visitors never click before leaving.
+  function warm(){if(!blocked&&!reduced.matches&&!poor&&!destroyed&&clips.glint)void asset(clips.glint);}
   return {
     glint(){
       if(blocked||suspended||reduced.matches||poor||performance.now()-lastGlint<config.avatar.minStateDuration)return;
-      lastGlint=performance.now();glinting=true;void play('glint',true);
+      const requested=lastGlint=performance.now(),clip=clips.glint;
+      if(!clip)return;
+      void asset(clip).then(url=>{
+        if(!url||destroyed||blocked||suspended||performance.now()-requested>config.video.glintMaxWaitMs)return;
+        glinting=true;void play('glint',true);
+      });
     },
+    warm,
     block(value:boolean){blocked=value;if(value)staticMode();else resume();},
     rest(){suspended=true;staticMode();},resume,
     destroy(){destroyed=true;staticMode();for(const timer of timers)clearTimeout(timer);timers.clear();reduced.removeEventListener('change',preference);for(const v of videos){v.onended=null;v.onerror=null;v.ontimeupdate=null;v.removeAttribute('src');v.load();}},

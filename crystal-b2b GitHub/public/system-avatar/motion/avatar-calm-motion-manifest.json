@@ -16,8 +16,8 @@
       "duration": 3.7916666666666665,
       "frame_count": 91,
       "loopable": true,
-      "sha256": "b47a7655f68d16a6dcb6fadc6b199d37fa3d65bb7a9bf4c745676ffe4fe9171d",
-      "bytes": 2401010,
+      "sha256": "06b5f6ca59ca9ba66ac0429ca3815561bc1755dcb8ec789deb7a0c177924e0d9",
+      "bytes": 392722,
       "source_spans": [
         [
           0,
@@ -39,8 +39,8 @@
       "duration": 1.75,
       "frame_count": 42,
       "loopable": false,
-      "sha256": "b12c025a9f499fca743426ac9a8398cebe28e3b722a6a5136afd8d965b17d8a6",
-      "bytes": 1013852,
+      "sha256": "811fbf252bcd4f35e17752eb6594495792a18b9c5e768dbad53ca3e1434004d0",
+      "bytes": 146774,
       "start": 2.5833333333333335,
       "end": 4.333333333333333,
       "source_spans": [

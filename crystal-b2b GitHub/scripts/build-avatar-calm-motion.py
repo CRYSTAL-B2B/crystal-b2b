@@ -8,13 +8,17 @@ import cv2
 root = Path(__file__).resolve().parents[1]
 source = root.parent / 'b2b-system-cinematic-avatar-spec-v2/system-avatar/Generated Video September 20, 2026 - 4_23PM.mp4'
 media = root / 'public/system-avatar/motion'
+# Окно аватара - 282 px, под видео в нём 92 %: на экране с двойной плотностью это
+# 519 px. Прежние 720 px и CRF 21 давали 3,4 МБ на два ролика ради той же картинки.
+SIZE = 576
+CRF = 27
 capture = cv2.VideoCapture(str(source))
 frames = []
 while True:
     ok, frame = capture.read()
     if not ok:
         break
-    frames.append(cv2.resize(frame[420:1500, 0:1080], (720, 720), interpolation=cv2.INTER_LANCZOS4))
+    frames.append(cv2.resize(frame[420:1500, 0:1080], (SIZE, SIZE), interpolation=cv2.INTER_AREA))
 capture.release()
 assert len(frames) == 192
 
@@ -33,8 +37,8 @@ assert len(idle) == 91
 def encode(label, name, sequence, **metadata):
     target = media / 'clips' / name
     process = subprocess.Popen(['ffmpeg', '-y', '-v', 'error', '-f', 'rawvideo', '-pixel_format', 'bgr24',
-        '-video_size', '720x720', '-framerate', '24', '-i', '-', '-an', '-c:v', 'libx264',
-        '-preset', 'slow', '-crf', '21', '-pix_fmt', 'yuv420p', '-g', '24',
+        '-video_size', f'{SIZE}x{SIZE}', '-framerate', '24', '-i', '-', '-an', '-c:v', 'libx264',
+        '-preset', 'veryslow', '-crf', str(CRF), '-pix_fmt', 'yuv420p', '-g', '48',
         '-movflags', '+faststart', str(target)], stdin=subprocess.PIPE)
     for frame in sequence:
         process.stdin.write(frame.tobytes())
