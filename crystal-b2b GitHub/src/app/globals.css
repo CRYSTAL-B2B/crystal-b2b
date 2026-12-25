@@ -4272,7 +4272,7 @@ body {
 
 .beacon-map-label { opacity: 0; }
 .beacon-map-label-noise { top: 31%; left: 9%; color: rgba(181, 213, 255, 0.72); }
-.beacon-map-label-signal { top: 18%; left: calc(84.2% + 0.9rem); color: rgba(255, 220, 163, 0.92); }
+.beacon-map-label-signal { top: 25%; left: calc(84.2% + 0.9rem); color: rgba(255, 220, 163, 0.92); }
 .beacon-map-label-course { right: 3%; bottom: 17%; color: rgba(255, 220, 163, 0.92); }
 
 .lighthouse-scene[data-lighthouse-state="weather"] .beacon-noise,
@@ -5167,7 +5167,7 @@ body[data-modal-open="true"] {
   /* На узком экране заголовки занимают всю ширину, и обойти их сбоку нельзя:
      карта курса уходит в свободную полосу под текстом, левее аватара. */
   .beacon-course-map {
-    inset: 74% 26% 5% 1rem;
+    inset: 74% 32% 5% 1rem;
   }
 
   .lighthouse-scene[data-motion-ready="true"] .beacon-copy + .beacon-copy {
@@ -5927,7 +5927,7 @@ body[data-modal-open="true"] {
   /* Снизу - полоса под аватар: последние слова не должны уходить под него. */
   .flow-thesis {
     right: 1rem;
-    bottom: 6rem;
+    bottom: 7.75rem;
     left: 1rem;
     width: auto;
   }
@@ -5961,6 +5961,13 @@ body[data-modal-open="true"] {
   grid-template-columns: minmax(0, 1.7fr) minmax(16rem, 0.8fr);
   gap: var(--space-md) var(--space-lg);
   align-items: end;
+}
+
+/* Место под аватар в правом верхнем углу: без него он закрывал пояснение. */
+@media (min-width: 769px) {
+  .product-intro {
+    padding-right: 9rem;
+  }
 }
 
 .product-intro h2,

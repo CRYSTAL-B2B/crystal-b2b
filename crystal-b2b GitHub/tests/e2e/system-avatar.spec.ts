@@ -223,7 +223,7 @@ test('background overscan shrinks while preserving coverage at both parallax ext
 
 // Ниже первого экрана аватар уменьшается, у полей ввода его нет.
 const width=(page:Page)=>page.locator(widget).evaluate(e=>Math.round(e.getBoundingClientRect().width));
-for(const [viewport,full,compact] of [[{width:1440,height:900},282,96],[{width:390,height:844},147,64]] as const){
+for(const [viewport,full,compact] of [[{width:1440,height:900},282,144],[{width:390,height:844},147,96]] as const){
  test(`avatar shrinks below Hero and grows back ${viewport.width}`,async({page})=>{
   await page.setViewportSize(viewport);await start(page);expect(await width(page)).toBe(full);
   const scale=()=>page.locator('.hero').evaluate(e=>(e as HTMLElement).style.getPropertyValue('--hero-copy-scale'));const before=await scale();
@@ -246,10 +246,10 @@ test('open task picker closes when the contact form arrives',async({page})=>{
 });
 test('reduced motion resizes the avatar without a transition',async({page})=>{
  await page.emulateMedia({reducedMotion:'reduce'});await start(page);await screen(page,'#results');
- await expect.poll(()=>width(page)).toBe(96);await expect(page.locator(widget)).not.toHaveAttribute('data-scaling','true');
+ await expect.poll(()=>width(page)).toBe(144);await expect(page.locator(widget)).not.toHaveAttribute('data-scaling','true');
 });
 test('dragging the small avatar keeps its corner after returning to Hero',async({page})=>{
- await start(page);await screen(page,'#results');await expect.poll(()=>width(page)).toBe(96);
+ await start(page);await screen(page,'#results');await expect.poll(()=>width(page)).toBe(144);
  await drag(page,40,860);await expect(page.locator(widget)).toHaveAttribute('data-edge',/left|bottom/);const edge=await page.locator(widget).getAttribute('data-edge');
  await scrollTo(page,0);await expect.poll(()=>width(page)).toBe(282);await expect(page.locator(widget)).toHaveAttribute('data-edge',edge!);await safe(page);
 });
